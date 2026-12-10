@@ -1,49 +1,79 @@
-const API_URL = (
+export const DEFAULT_API_URL =
   import.meta.env.VITE_API_URL ??
-  (import.meta.env.DEV ? '' : 'http://127.0.0.1:3001')
-).replace(/\/+$/, '');
+  (globalThis.location?.hostname?.endsWith('.github.io')
+    ? 'http://127.0.0.1:3001'
+    : '');
 
-async function request(path, options = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers
-    }
-  });
+export function normalizeApiUrl(value) {
+  const url = value.trim();
 
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || `HTTP ${response.status}`);
+  if (!url) {
+    return '';
   }
 
-  if (response.status === 204) {
-    return null;
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('Укажите адрес с http:// или https://');
   }
 
-  return response.json();
+  const parsed = new URL(url);
+
+  if (parsed.username || parsed.password ||
+      parsed.search || parsed.hash) {
+    throw new Error('Некорректный адрес API');
+  }
+
+  return parsed.href.replace(/\/+$/, '');
 }
 
-export const api = {
-  health: () => request('/health'),
+export function createApi(baseUrl = DEFAULT_API_URL) {
+  const apiUrl = normalizeApiUrl(baseUrl);
 
-  getGames: (signal) =>
-    request('/api/games', { signal }),
+  async function request(path, options = {}) {
+    const response = await fetch(`${apiUrl}${path}`, {
+      ...options,
+      headers: {
+        ...(options.body
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...options.headers
+      }
+    });
 
-  createGame: (game) =>
-    request('/api/games', {
-      method: 'POST',
-      body: JSON.stringify(game)
-    }),
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `HTTP ${response.status}`);
+    }
 
-  updateGame: (id, game) =>
-    request(`/api/games/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify(game)
-    }),
+    if (response.status === 204) {
+      return null;
+    }
 
-  deleteGame: (id) =>
-    request(`/api/games/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    })
-};
+    return response.json();
+  }
+
+  return {
+    health: () => request('/health'),
+
+    getGames: (signal) =>
+      request('/api/games', { signal }),
+
+    createGame: (game) =>
+      request('/api/games', {
+        method: 'POST',
+        body: JSON.stringify(game)
+      }),
+
+    updateGame: (id, game) =>
+      request(`/api/games/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(game)
+      }),
+
+    deleteGame: (id) =>
+      request(`/api/games/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      })
+  };
+}
+
+export const api = createApi();

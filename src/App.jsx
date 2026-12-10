@@ -1,5 +1,21 @@
-import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  createApi,
+  normalizeApiUrl,
+  DEFAULT_API_URL
+} from './api.js';
+
+const API_STORAGE_KEY = 'gamevault-api-url';
+
+function getSavedApiUrl() {
+  try {
+    return normalizeApiUrl(
+      localStorage.getItem(API_STORAGE_KEY) ?? DEFAULT_API_URL
+    );
+  } catch {
+    return normalizeApiUrl(DEFAULT_API_URL);
+  }
+}
 
 const STATUSES = {
   planned: 'В планах',
@@ -16,6 +32,11 @@ const EMPTY_FORM = {
 };
 
 export default function App() {
+  const [apiUrl, setApiUrl] = useState(getSavedApiUrl);
+  const [apiDraft, setApiDraft] = useState(apiUrl);
+  const [settingsError, setSettingsError] = useState('');
+
+  const api = useMemo(() => createApi(apiUrl), [apiUrl]);
   const [games, setGames] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -48,7 +69,7 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, [reload]);
+  }, [api, reload]);
 
   const query = search.trim().toLowerCase();
 
@@ -95,6 +116,27 @@ export default function App() {
     setLoadError('');
     setLoading(true);
     setReload(previous => previous + 1);
+  }
+
+  function applyApiSettings(value, reset = false) {
+    try {
+      const normalized = normalizeApiUrl(value);
+
+      if (reset) {
+        localStorage.removeItem(API_STORAGE_KEY);
+      } else {
+        localStorage.setItem(API_STORAGE_KEY, normalized);
+      }
+
+      setApiUrl(normalized);
+      setApiDraft(normalized);
+      setSettingsError('');
+      setGames([]);
+      resetForm();
+      retry();
+    } catch (err) {
+      setSettingsError(err.message);
+    }
   }
 
   function editGame(game) {
@@ -196,6 +238,46 @@ export default function App() {
             Собирай любимые игры, следи за прогрессом
             и оценивай пройденные приключения.
           </p>
+        </section>
+
+        <section className="panel api-settings">
+          <h2>Настройки подключения</h2>
+
+          <form onSubmit={event => {
+            event.preventDefault();
+            applyApiSettings(apiDraft);
+          }}>
+            <fieldset disabled={saving}>
+              <label>
+                Адрес REST API
+                <input
+                  value={apiDraft}
+                  onChange={event => setApiDraft(event.target.value)}
+                  placeholder="http://127.0.0.1:3001"
+                />
+              </label>
+
+              <p className="api-hint">
+                Пустое поле  подключение через текущий сервер.
+                Для удалённого backend укажи его адрес.
+              </p>
+
+              <div className="form-actions">
+                <button className="primary" type="submit">
+                  Сохранить и подключиться
+                </button>
+
+                <button className="secondary" type="button"
+                  onClick={() => applyApiSettings(DEFAULT_API_URL, true)}>
+                  Сбросить настройки
+                </button>
+              </div>
+            </fieldset>
+          </form>
+
+          {settingsError && (
+            <p className="error" role="alert">{settingsError}</p>
+          )}
         </section>
 
         <section className="stats">
