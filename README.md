@@ -62,3 +62,5 @@ GitHub Actions выполняет автоматическое тестиров�
 проверку кода и production-сборку приложения.
 При обновлении основной ветки приложение автоматически
 публикуется на GitHub Pages.
+
+CI checks run on pull requests to main.
